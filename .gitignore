@@ -1,0 +1,44 @@
+# ===== Visual Studio =====
+.vs/
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+*.user
+*.opendb
+*.ipch
+
+# ===== 编译产物 =====
+*.obj
+*.o
+*.pch
+*.gch
+*.lib
+*.dll
+*.exe
+*.pdb
+*.exp
+*.ilk
+*.idb
+
+# ===== Unreal Engine 生成 / 缓存目录 =====
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/
+Backup/
+
+# Plugins 下的编译 / 中间产物
+Plugins/*/Binaries/
+Plugins/*/Intermediate/
+
+# ===== 游戏资源（本次只传源码和配置，暂不上传 Content）=====
+Content/
+
+# ===== 其他 =====
+.agents/
+.claude/
+UpgradeLog.htm
