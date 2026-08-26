@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "GameplayTagContainer.h"
 #include "Blaster/BlasterType/TurningInPlace.h"
 #include "Blaster/Interfaces/InteractWithCrosshairsInterface.h"
 #include "Components/TimelineComponent.h"
@@ -68,6 +69,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
 	UInputAction* ThrowGrenadeAction;
 
+	/** Detect Arrow Input Action */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
+	UInputAction* DetectAction;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
 	UInputAction* ESCAction;
 
@@ -82,7 +87,11 @@ public:
 	void PlayElimMontage();
 	void PlayReloadMontage();
 	void PlayThrowGrenadeMontage();
+	void PlayThrowDetectionArrowMontage();
 	void PlaySwapMontage();
+
+	// 探测透视：服务端调用，replicated 到各端后只有探测者本人挂 PP 材质
+	void SetDetectionVision(bool bEnabled);
 
 	virtual void OnRep_ReplicatedMovement() override;
 
@@ -136,6 +145,7 @@ protected:
 	void AimButtonPressed(const FInputActionValue& Value);
 	void AimButtonReleased(const FInputActionValue& Value);
 	void GrenadeButtonPressed(const FInputActionValue& Value);
+	void DetectButtonPressed(const FInputActionValue& Value);
 
 	void DropOrDestroyWeapon(AWeapon* Weapon);
 
@@ -148,6 +158,11 @@ protected:
 
 	void ReloadButtonPressed(const FInputActionValue& Value);
 	void ESCButtonPressed(const FInputActionValue& Value);
+
+	// === GAS 输入处理 ===
+	// 把 EnhancedInput 按键转成 GameplayTag,发给 ASC
+	void GAS_InputPressed(FGameplayTag InputTag);
+	void GAS_InputReleased(FGameplayTag InputTag);
 
 	void SimProxiesTurn(float DeltaTime);
 
@@ -272,7 +287,22 @@ private:
 	class UAnimMontage* ThrowGrenadeMontage;
 
 	UPROPERTY(EditAnywhere, Category = Combat)
+	class UAnimMontage* ThrowDetectionArrowMontage;
+
+	UPROPERTY(EditAnywhere, Category = Combat)
 	class UAnimMontage* SwapMontage;
+
+	// ---- 探测透视（优化3 配套：材质只挂探测者相机）----
+	UPROPERTY(EditAnywhere, Category = "Detection")
+	class UMaterialInterface* DetectionOverlayMaterial;
+
+	UPROPERTY(ReplicatedUsing = OnRep_DetectionVision)
+	bool bDetectionVision = false;
+
+	UFUNCTION()
+	void OnRep_DetectionVision();
+
+	void ApplyDetectionVision();
 
 	void HideCameraIfCharacterClose();
 

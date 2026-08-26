@@ -8,6 +8,7 @@
 #include "GameFramework/PlayerStart.h"
 #include "Blaster/PlayerState/BlasterPlayerState.h"
 #include "Blaster/GameState/BlasterGameState.h"
+#include "Blaster/AbilitySystem/BlasterGameplayTags.h"
 
 namespace MatchState {
 	const FName Cooldown = FName("Cooldown"); // Match is in cooldown state, no players can join
@@ -19,6 +20,9 @@ ABlasterGameMode::ABlasterGameMode() {
 
 void ABlasterGameMode::BeginPlay() {
 	Super::BeginPlay();
+
+	// 初始化 GameplayTag
+	FBlasterGameplayTags::InitializeNativeTags();
 
 	LevelStartingTime = GetWorld()->GetTimeSeconds();
 }

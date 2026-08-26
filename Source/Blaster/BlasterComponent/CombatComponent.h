@@ -55,6 +55,12 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerLaunchGrenade(const FVector_NetQuantize& Target);
 
+	UFUNCTION(BlueprintCallable)
+	void LaunchDetectionArrow(); // 优化1：蒙太奇松手帧的 Notify 蓝图调用
+
+	UFUNCTION(Server, Reliable)
+	void ServerLaunchDetectionArrow(const FVector_NetQuantize& Target);
+
 
 	void PickupAmmo(EWeaponType WeaponType, int32 AmmoAmount);
 
@@ -112,6 +118,14 @@ protected:
 
 	UPROPERTY(EditAnywhere)
 	TSubclassOf<class AProjectile> GrenadeClass;
+
+	void ThrowDetectionArrow();
+
+	UFUNCTION(Server, Reliable)
+	void ServerThrowDetectionArrow();
+
+	UPROPERTY(EditAnywhere)
+	TSubclassOf<class AProjectile> DetectionArrowClass;
 
 	void DropEquippedWeapon();
 	void AttachActorToRightHand(AActor* ActorToAttach);
@@ -236,6 +250,18 @@ private:
 	int32 MaxGrenades = 4;
 
 	void UpdateHUDGrenades();
+
+	// ---- 探测箭（优化2：剩余次数，仿 GrenadeCount）----
+	UPROPERTY(ReplicatedUsing = OnRep_DetectionCount)
+	int32 DetectionCount = 0;
+
+	UFUNCTION()
+	void OnRep_DetectionCount();
+
+	UPROPERTY(EditAnywhere, Category = "Detection")
+	int32 MaxDetectionArrows = 2;
+
+	void UpdateHUDDetection();
 
 
 

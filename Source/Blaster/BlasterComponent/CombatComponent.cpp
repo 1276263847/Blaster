@@ -45,6 +45,8 @@ void UCombatComponent::BeginPlay()
 
 		if (FatherCharacter->HasAuthority()) {
 			InitializeCarriedAmmo();
+			GrenadeCount = MaxGrenades; // 修复：原代码缺失初始化（初始 0 会导致扔不出手雷）
+			DetectionCount = MaxDetectionArrows; // 优化2：探测箭初始数量
 		}
 	}
 }
@@ -71,6 +73,8 @@ void UCombatComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(UCombatComponent, bAiming);
 	DOREPLIFETIME_CONDITION(UCombatComponent, CarriedAmmo, COND_OwnerOnly);
 	DOREPLIFETIME(UCombatComponent, CombatState);
+	DOREPLIFETIME(UCombatComponent, GrenadeCount); // 修复：原代码缺失注册，客户端 HUD 不同步
+	DOREPLIFETIME(UCombatComponent, DetectionCount);
 }
 
 void UCombatComponent::SetAiming(bool bIsAiming) {
@@ -842,6 +846,85 @@ void UCombatComponent::UpdateHUDGrenades() {
 	if (FatherController) {
 		FatherController->SetHUDGrenades(GrenadeCount);
 	}
+}
+
+// ================= 探测箭：投掷流程（照抄手雷模式） =================
+
+void UCombatComponent::ThrowDetectionArrow() {
+	if (CombatState != ECombatState::ECS_Unoccupied || FatherCharacter == nullptr || EquippedWeapon == nullptr) {
+		return;
+	}
+	if (DetectionCount <= 0) { // 优化2：没箭了直接返回
+		return;
+	}
+
+	// 复用投掷状态：蒙太奇期间挡住开枪/换弹/再射（优化2：防连按连射）
+	CombatState = ECombatState::ECS_ThrowingGrenade;
+
+	if (FatherCharacter) {
+		FatherCharacter->PlayThrowDetectionArrowMontage(); // 优化1：播射箭蒙太奇
+		AttachActorToLeftHand(EquippedWeapon);
+	}
+	if (FatherCharacter && !FatherCharacter->HasAuthority()) {
+		ServerThrowDetectionArrow();
+	}
+	if (FatherCharacter && FatherCharacter->HasAuthority()) {
+		DetectionCount = FMath::Clamp(DetectionCount - 1, 0, MaxDetectionArrows);
+		UpdateHUDDetection();
+	}
+}
+
+void UCombatComponent::ServerThrowDetectionArrow_Implementation() {
+	if (DetectionCount <= 0) {
+		return;
+	}
+
+	CombatState = ECombatState::ECS_ThrowingGrenade;
+	if (FatherCharacter) {
+		FatherCharacter->PlayThrowDetectionArrowMontage();
+		AttachActorToLeftHand(EquippedWeapon);
+	}
+	DetectionCount = FMath::Clamp(DetectionCount - 1, 0, MaxDetectionArrows);
+	UpdateHUDDetection();
+}
+
+void UCombatComponent::LaunchDetectionArrow() {
+	// 优化1：蒙太奇松手帧的 Notify 蓝图调到这里
+	// 只在本地控制的机器发 RPC（和手雷 LaunchGrenade 同一模式）
+	if (FatherCharacter && FatherCharacter->IsLocallyControlled()) {
+		ServerLaunchDetectionArrow(CrosshairHitTarget);
+	}
+}
+
+void UCombatComponent::ServerLaunchDetectionArrow_Implementation(const FVector_NetQuantize& Target) {
+	if (FatherCharacter == nullptr || DetectionArrowClass == nullptr) return;
+
+	// 从眼睛附近射出，朝准星命中的目标点
+	const FVector StartingLocation = FatherCharacter->GetActorLocation() + FVector(0.f, 0.f, 60.f);
+	const FVector ToTarget = Target - StartingLocation;
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = FatherCharacter;
+	SpawnParams.Instigator = FatherCharacter; // 箭靠它找回探测者
+
+	UWorld* World = GetWorld();
+	if (World) {
+		World->SpawnActor<AProjectile>(
+			DetectionArrowClass,
+			StartingLocation,
+			ToTarget.Rotation(),
+			SpawnParams
+		);
+	}
+}
+
+void UCombatComponent::OnRep_DetectionCount() {
+	UpdateHUDDetection();
+}
+
+void UCombatComponent::UpdateHUDDetection() {
+	// 先用日志看剩余数量，HUD 显示见文档"可选步骤"
+	UE_LOG(LogTemp, Display, TEXT("Detection arrows left: %d"), DetectionCount);
 }
 
 

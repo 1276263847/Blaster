@@ -17,6 +17,7 @@
 #include "Sound/SoundCue.h"
 #include "Particles/ParticleSystemComponent.h"
 #include "Components/BoxComponent.h"
+#include "Materials/MaterialInterface.h"
 
 #include "Blaster/Blaster.h"
 #include "Blaster/Character/BlasterAnimInstance.h"
@@ -304,6 +305,7 @@ void ABlasterCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 		EnhancedInputComponent->BindAction(ReloadAction, ETriggerEvent::Started, this, &ABlasterCharacter::ReloadButtonPressed);
 
 		EnhancedInputComponent->BindAction(ThrowGrenadeAction, ETriggerEvent::Started, this, &ABlasterCharacter::GrenadeButtonPressed);
+		EnhancedInputComponent->BindAction(DetectAction, ETriggerEvent::Started, this, &ABlasterCharacter::DetectButtonPressed);
 		EnhancedInputComponent->BindAction(ESCAction, ETriggerEvent::Started, this, &ABlasterCharacter::ESCButtonPressed);
 
 	} else {
@@ -354,6 +356,7 @@ void ABlasterCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	DOREPLIFETIME(ABlasterCharacter, Health);
 	DOREPLIFETIME(ABlasterCharacter, bDisableGameplay);
 	DOREPLIFETIME(ABlasterCharacter, Shield);
+	DOREPLIFETIME(ABlasterCharacter, bDetectionVision);
 }
 
 void ABlasterCharacter::PostInitializeComponents() {
@@ -430,6 +433,13 @@ void ABlasterCharacter::PlayThrowGrenadeMontage() {
 	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
 	if (AnimInstance && ThrowGrenadeMontage) {
 		AnimInstance->Montage_Play(ThrowGrenadeMontage);
+	}
+}
+
+void ABlasterCharacter::PlayThrowDetectionArrowMontage() {
+	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+	if (AnimInstance && ThrowDetectionArrowMontage) {
+		AnimInstance->Montage_Play(ThrowDetectionArrowMontage);
 	}
 }
 
@@ -626,6 +636,44 @@ void ABlasterCharacter::AimButtonReleased(const FInputActionValue& Value) {
 void ABlasterCharacter::GrenadeButtonPressed(const FInputActionValue& Value) {
 	if (Combat) {
 		Combat->ThrowGrenade();
+	}
+}
+
+void ABlasterCharacter::DetectButtonPressed(const FInputActionValue& Value) {
+	if (bDisableGameplay) return;
+	if (Combat) {
+		Combat->ThrowDetectionArrow();
+	}
+}
+
+void ABlasterCharacter::SetDetectionVision(bool bEnabled) {
+	if (bDetectionVision == bEnabled) return;
+	bDetectionVision = bEnabled;
+	if (HasAuthority()) {
+		OnRep_DetectionVision(); // listen server：服务端玩家本地立即生效
+	}
+}
+
+void ABlasterCharacter::OnRep_DetectionVision() {
+	ApplyDetectionVision();
+}
+
+void ABlasterCharacter::ApplyDetectionVision() {
+	// 只有探测者本人挂材质：敌人玩家的相机不挂，看不见透视
+	if (IsLocallyControlled() == false) return;
+	if (FollowCamera == nullptr || DetectionOverlayMaterial == nullptr) return;
+
+	if (bDetectionVision) {
+		FollowCamera->PostProcessSettings.WeightedBlendables.Array.AddUnique(
+			FWeightedBlendable(1.f, DetectionOverlayMaterial)
+		);
+	}
+	else {
+		FollowCamera->PostProcessSettings.WeightedBlendables.Array.RemoveAll(
+			[this](const FWeightedBlendable& Blendable) {
+				return Blendable.Object == DetectionOverlayMaterial;
+			}
+		);
 	}
 }
 
